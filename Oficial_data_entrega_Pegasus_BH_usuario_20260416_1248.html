@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tabela Data de Entrega Pegasus - BH</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { margin:0; font-family: Arial, Helvetica, sans-serif; background:#eef4f9; color:#15324b; }
+    .topbar { background:linear-gradient(180deg,#4f82b9 0%,#3f73ab 100%); color:#fff; padding:12px 18px; font-size:18px; font-weight:700; }
+    .wrap { padding:16px; }
+    .panel { background:#fff; border:1px solid #c8dff2; border-radius:12px; overflow:hidden; box-shadow:0 8px 24px rgba(20,60,100,.08); }
+    .toolbar { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid #d7e8f6; background:#f8fbfe; flex-wrap:wrap; }
+    .meta { font-size:13px; color:#4b6b88; }
+    .search { min-width:280px; max-width:420px; width:100%; padding:10px 12px; border-radius:8px; border:1px solid #b8d2e8; font-size:14px; background:#fff; }
+    .small-input { max-width:180px; min-width:180px; }
+    .medium-input { max-width:260px; min-width:220px; }
+    .table-wrap { overflow:auto; max-height:70vh; background:#fff; }
+    table { border-collapse:separate; border-spacing:0; width:100%; min-width:1450px; }
+    thead th { position:sticky; top:0; z-index:2; background:linear-gradient(180deg,#b8daf3 0%,#9ec9eb 100%); color:#08243b; font-size:13px; text-align:left; padding:10px 8px; border-right:1px solid #6fa8d6; border-bottom:2px solid #4f8fbe; white-space:nowrap; }
+    tbody td { padding:8px; border-right:1px solid #6fa8d6; border-bottom:1px solid #6fa8d6; font-size:13px; white-space:nowrap; background:#fff; }
+    tbody tr:nth-child(even) td { background:#eaf6ff; }
+    tbody tr:hover td { background:#dff0ff; }
+    .num { text-align:center; font-variant-numeric:tabular-nums; }
+    .current { background:linear-gradient(180deg,#f9b53b 0%,#eb9b16 100%) !important; color:#fff; font-weight:700; }
+    .small-note { padding:10px 16px 16px 16px; font-size:12px; color:#587592; }
+    .admin-panel-hidden { display:none; }
+    .admin-button,.admin-action,.edit-btn {
+      padding:8px 12px; border:1px solid #b8d2e8; border-radius:8px; background:#fff; cursor:pointer; font-weight:700; color:#264a67;
+    }
+    .edit-btn { padding:6px 10px; font-size:12px; border-radius:6px; }
+    .admin-action.green { border-color:#7fb38a; background:#f4fff6; }
+    .save-badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#e8f6ea; color:#1e6b33; font-size:12px; border:1px solid #b9e2c4; }
+    .chip { display:inline-flex; align-items:center; gap:8px; border:1px solid #b8d2e8; border-radius:999px; padding:6px 10px; font-size:12px; color:#244764; }
+    .chip.off { background:#eef7ff; }
+    .chip.add { background:#fff7e8; }
+  </style>
+</head>
+<body>
+  <div class="topbar">Tabela Data de Entrega Pegasus - BH</div>
+  <div class="wrap">
+    <div class="panel">
+      <div class="toolbar">
+        <input id="search" class="search" type="text" placeholder="Pesquisar em qualquer coluna...">
+        <div class="meta">HTML gerado a partir da planilha Excel. A coluna <strong>Data / Hora Agora</strong> é atualizada automaticamente ao abrir a página.</div>
+      </div>
+      <div class="toolbar">
+        <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; width:100%;">
+          <div style="font-size:13px; color:#4b6b88;">Visualização simplificada para o usuário final.</div>
+          <button id="adminToggleBtn" class="admin-button">Entrar na área administrativa</button>
+        </div>
+      </div>
+
+      <div id="adminPanel" class="admin-panel-hidden" style="padding: 10px 16px 12px 16px; background:#fff; border-top:1px dashed #d5e7f5;">
+        <div style="display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px;">
+          <div style="font-size:13px; color:#4b6b88;">Área administrativa. As alterações ficam salvas neste navegador. Quando quiser distribuir uma nova versão aos usuários, publique um novo HTML.</div>
+          <div id="saveStatus" class="save-badge">Modo administrativo disponível</div>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+          <strong style="color:#264a67;">Importação de prazos</strong>
+          <input id="importFile" type="file" accept=".xlsx,.csv" style="padding:8px; border:1px solid #b8d2e8; border-radius:8px; background:#fff;">
+          <button id="importBtn" class="admin-action">Importar planilha</button>
+          <button id="exportOverridesBtn" class="admin-action">Exportar alterações</button>
+          <button id="publishHtmlBtn" class="admin-action green">Gerar versão para usuários</button>
+          <button id="saveMasterBtn" class="admin-action">Salvar versão mestre</button>
+          <button id="resetPrazosBtn" class="admin-action">Restaurar prazos originais</button>
+          <div style="font-size:12px; color:#5d7893;">Colunas esperadas: Cód. GN3, Dias Úteis Entrega, Hora Máxima, Dias Úteis Entrega (Molde), Dias Úteis Entrega (Redonda).</div>
+        </div>
+
+        <div style="margin-bottom:8px;"><strong style="color:#264a67;">Todos os feriados considerados</strong></div>
+        <div id="allHolidayList" style="display:flex; flex-wrap:wrap; gap:8px; padding-bottom:12px;">
+    <span class="chip off">
+      <strong>01/01/2026</strong><span>Confraternização Universal</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>16/02/2026</strong><span>Segunda-feira de Carnaval</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>17/02/2026</strong><span>Terça-feira de Carnaval</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>18/02/2026</strong><span>Quarta-feira de Cinzas</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>03/04/2026</strong><span>Paixão de Cristo (Sexta-feira Santa)</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>21/04/2026</strong><span>Tiradentes</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>01/05/2026</strong><span>Dia do Trabalho</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>04/06/2026</strong><span>Corpus Christi</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>07/09/2026</strong><span>Independência do Brasil</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>12/10/2026</strong><span>Nossa Senhora Aparecida</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>02/11/2026</strong><span>Finados</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>15/11/2026</strong><span>Proclamação da República</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>20/11/2026</strong><span>Dia da Consciência Negra</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>08/12/2026</strong><span>Imaculada Conceição</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>24/12/2026</strong><span>Véspera de Natal</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>25/12/2026</strong><span>Natal</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  
+    <span class="chip off">
+      <strong>31/12/2026</strong><span>Véspera de Ano Novo</span><span style="opacity:.75;">• Oficial 2026</span>
+    </span>
+  </div>
+
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; width:100%; margin-bottom:10px;">
+          <strong style="color:#264a67;">Feriados adicionais</strong>
+          <input id="holidayDate" class="search small-input" type="date">
+          <input id="holidayLabel" class="search medium-input" type="text" placeholder="Descrição do feriado">
+          <button id="addHolidayBtn" class="admin-action">Adicionar</button>
+          <button id="clearHolidayBtn" class="admin-action">Limpar cadastrados</button>
+        </div>
+        <div id="holidayList" style="display:flex; flex-wrap:wrap; gap:8px; padding-bottom:8px;"><span style="font-size:12px; color:#5d7893;">Nenhum feriado adicional cadastrado.</span></div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="grid">
+          <thead><tr><th>Cód. GN3</th><th>Grupo Nível 3</th><th>Dias Úteis Entrega</th><th>Hora Máxima</th><th>Dias Úteis Entrega (Molde)</th><th>Dias Úteis Entrega (Redonda)</th><th>Data de entrega CX , Inst</th><th>Data de entrega Modelados</th><th>Data de entrega (Diametros)</th><th>Data / Hora Agora</th><th>Ações</th></tr></thead>
+          <tbody><tr><td class="">8001</td><td class="">CHAPA LAMINADA</td><td class="num">2</td><td class="num">12</td><td class="num">15</td><td class="num">0</td><td class="current">22/04/2026</td><td class="current">12/05/2026</td><td class="current">20/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">2001</td><td class="">0036 BOX PADRAO</td><td class="num">2</td><td class="num">12</td><td class="num">15</td><td class="num">0</td><td class="current">22/04/2026</td><td class="current">12/05/2026</td><td class="current">20/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">9001</td><td class="">ESPELHO BISOTADO</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">10001</td><td class="">ESPELHO CORTADO</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">11001</td><td class="">ESPELHO LAPIDADO</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">16001</td><td class="">VIDRO COMUM (BISOTADO)</td><td class="num">8</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">30/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">17001</td><td class="">VIDRO COMUM (CORTADO)</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">18001</td><td class="">VIDRO COMUM (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">19001</td><td class="">VIDRO COMUM HABITAT (CORTADO)</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">20001</td><td class="">VIDRO COMUM HABITAT (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">21001</td><td class="">VIDRO COMUM IMPRESSO (CORTADO)</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">22001</td><td class="">VIDRO COMUM IMPRESSO (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">24001</td><td class="">VIDRO COMUM LAMINADO (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">15</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">12/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">25001</td><td class="">VIDRO COMUM REFLETIVO (CORTADO)</td><td class="num">3</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">23/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">26001</td><td class="">VIDRO COMUM REFLETIVO (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">5</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">27/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">23001</td><td class="">VIDRO LAMINADO (CORTADO E LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">15</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">12/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">56001</td><td class="">VIDRO LAMINADO COOL LITE (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">15</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">12/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">28001</td><td class="">VIDRO LAMINADO HABITAT (LAPIDADO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">15</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">12/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">21002</td><td class="">CHAPA CORTADA 2A6 MM</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">22002</td><td class="">CHAPA CORTADA 8A10 MM</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">65001</td><td class="">CHAPA CORTADA LAMINADA</td><td class="num">2</td><td class="num">12</td><td class="num">15</td><td class="num">0</td><td class="current">22/04/2026</td><td class="current">12/05/2026</td><td class="current">20/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">27001</td><td class="">VIDRO INSULADO (DUPLO)</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">35001</td><td class="">0025 - VIDRO TEMPERADO SERIGRAFADO</td><td class="num">20</td><td class="num">12</td><td class="num">20</td><td class="num">20</td><td class="current">19/05/2026</td><td class="current">19/05/2026</td><td class="current">19/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">29001</td><td class="">0027 - VIDRO TEMPERADO</td><td class="num">5</td><td class="num">12</td><td class="num">15</td><td class="num">8</td><td class="current">27/04/2026</td><td class="current">12/05/2026</td><td class="current">30/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">30001</td><td class="">0027 - VIDRO TEMPERADO (BISOTADO)</td><td class="num">8</td><td class="num">12</td><td class="num">15</td><td class="num">8</td><td class="current">30/04/2026</td><td class="current">12/05/2026</td><td class="current">30/04/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">32001</td><td class="">0027 VIDRO TEMPERADO IMPRESSO</td><td class="num">6</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">28/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">31001</td><td class="">2705 - VIDRO TEMPERADO HABITAT</td><td class="num">6</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">28/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">34001</td><td class="">2705 - VIDRO TEMPERADO REFLETIVO</td><td class="num">6</td><td class="num">12</td><td class="num">15</td><td class="num">10</td><td class="current">28/04/2026</td><td class="current">12/05/2026</td><td class="current">05/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr><tr><td class="">33001</td><td class="">VIDRO TEMPERADO LAMINADO</td><td class="num">20</td><td class="num">12</td><td class="num">20</td><td class="num">20</td><td class="current">19/05/2026</td><td class="current">19/05/2026</td><td class="current">19/05/2026</td><td class="current">16/04/2026 12:48</td><td></td></tr></tbody>
+        </table>
+      </div>
+      <div class="small-note">
+        Regra aplicada no navegador: a data base considera a hora máxima da coluna <strong>Hora Máxima</strong>. Se o horário atual for menor ou igual à hora máxima, conta a partir de hoje. Se for maior, começa no próximo dia útil. A previsão usa dias úteis e a entrega ao cliente fica em <strong>1 dia útil depois</strong>.
+      </div>
+    </div>
+  </div>
+
+<script>
+const PUBLISHED_CUSTOM_HOLIDAYS = [];
+const PUBLISHED_TABLE_OVERRIDES = {"2001":{"g":2,"hora":12,"i":15,"j":0},"8001":{"g":2,"hora":12,"i":15,"j":0}};
+const rawData = [["8001", "CHAPA LAMINADA", "2", "12", "15", "0", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H2,0,0),TODAY(),WORKDAY(TODAY(),1)),$G2+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H2,0,0),TODAY(),WORKDAY(TODAY(),1)),$I2+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H2,0,0),TODAY(),WORKDAY(TODAY(),1)),$J2+1)", "=NOW()"], ["2001", "0036 BOX PADRAO", "2", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H3,0,0),TODAY(),WORKDAY(TODAY(),1)),$G3+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H3,0,0),TODAY(),WORKDAY(TODAY(),1)),$I3+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H3,0,0),TODAY(),WORKDAY(TODAY(),1)),$J3+1)", "=NOW()"], ["9001", "ESPELHO BISOTADO", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H4,0,0),TODAY(),WORKDAY(TODAY(),1)),$G4+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H4,0,0),TODAY(),WORKDAY(TODAY(),1)),$I4+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H4,0,0),TODAY(),WORKDAY(TODAY(),1)),$J4+1)", "=NOW()"], ["10001", "ESPELHO CORTADO", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H5,0,0),TODAY(),WORKDAY(TODAY(),1)),$G5+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H5,0,0),TODAY(),WORKDAY(TODAY(),1)),$I5+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H5,0,0),TODAY(),WORKDAY(TODAY(),1)),$J5+1)", "=NOW()"], ["11001", "ESPELHO LAPIDADO", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H6,0,0),TODAY(),WORKDAY(TODAY(),1)),$G6+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H6,0,0),TODAY(),WORKDAY(TODAY(),1)),$I6+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H6,0,0),TODAY(),WORKDAY(TODAY(),1)),$J6+1)", "=NOW()"], ["16001", "VIDRO COMUM (BISOTADO)", "8", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H7,0,0),TODAY(),WORKDAY(TODAY(),1)),$G7+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H7,0,0),TODAY(),WORKDAY(TODAY(),1)),$I7+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H7,0,0),TODAY(),WORKDAY(TODAY(),1)),$J7+1)", "=NOW()"], ["17001", "VIDRO COMUM (CORTADO)", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H8,0,0),TODAY(),WORKDAY(TODAY(),1)),$G8+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H8,0,0),TODAY(),WORKDAY(TODAY(),1)),$I8+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H8,0,0),TODAY(),WORKDAY(TODAY(),1)),$J8+1)", "=NOW()"], ["18001", "VIDRO COMUM (LAPIDADO)", "5", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H9,0,0),TODAY(),WORKDAY(TODAY(),1)),$G9+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H9,0,0),TODAY(),WORKDAY(TODAY(),1)),$I9+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H9,0,0),TODAY(),WORKDAY(TODAY(),1)),$J9+1)", "=NOW()"], ["19001", "VIDRO COMUM HABITAT (CORTADO)", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H10,0,0),TODAY(),WORKDAY(TODAY(),1)),$G10+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H10,0,0),TODAY(),WORKDAY(TODAY(),1)),$I10+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H10,0,0),TODAY(),WORKDAY(TODAY(),1)),$J10+1)", "=NOW()"], ["20001", "VIDRO COMUM HABITAT (LAPIDADO)", "5", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H11,0,0),TODAY(),WORKDAY(TODAY(),1)),$G11+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H11,0,0),TODAY(),WORKDAY(TODAY(),1)),$I11+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H11,0,0),TODAY(),WORKDAY(TODAY(),1)),$J11+1)", "=NOW()"], ["21001", "VIDRO COMUM IMPRESSO (CORTADO)", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H12,0,0),TODAY(),WORKDAY(TODAY(),1)),$G12+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H12,0,0),TODAY(),WORKDAY(TODAY(),1)),$I12+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H12,0,0),TODAY(),WORKDAY(TODAY(),1)),$J12+1)", "=NOW()"], ["22001", "VIDRO COMUM IMPRESSO (LAPIDADO)", "5", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H13,0,0),TODAY(),WORKDAY(TODAY(),1)),$G13+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H13,0,0),TODAY(),WORKDAY(TODAY(),1)),$I13+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H13,0,0),TODAY(),WORKDAY(TODAY(),1)),$J13+1)", "=NOW()"], ["24001", "VIDRO COMUM LAMINADO (LAPIDADO)", "5", "12", "15", "15", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H14,0,0),TODAY(),WORKDAY(TODAY(),1)),$G14+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H14,0,0),TODAY(),WORKDAY(TODAY(),1)),$I14+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H14,0,0),TODAY(),WORKDAY(TODAY(),1)),$J14+1)", "=NOW()"], ["25001", "VIDRO COMUM REFLETIVO (CORTADO)", "3", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H15,0,0),TODAY(),WORKDAY(TODAY(),1)),$G15+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H15,0,0),TODAY(),WORKDAY(TODAY(),1)),$I15+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H15,0,0),TODAY(),WORKDAY(TODAY(),1)),$J15+1)", "=NOW()"], ["26001", "VIDRO COMUM REFLETIVO (LAPIDADO)", "5", "12", "15", "5", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H16,0,0),TODAY(),WORKDAY(TODAY(),1)),$G16+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H16,0,0),TODAY(),WORKDAY(TODAY(),1)),$I16+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H16,0,0),TODAY(),WORKDAY(TODAY(),1)),$J16+1)", "=NOW()"], ["23001", "VIDRO LAMINADO (CORTADO E LAPIDADO)", "5", "12", "15", "15", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H17,0,0),TODAY(),WORKDAY(TODAY(),1)),$G17+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H17,0,0),TODAY(),WORKDAY(TODAY(),1)),$I17+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H17,0,0),TODAY(),WORKDAY(TODAY(),1)),$J17+1)", "=NOW()"], ["56001", "VIDRO LAMINADO COOL LITE (LAPIDADO)", "5", "12", "15", "15", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H18,0,0),TODAY(),WORKDAY(TODAY(),1)),$G18+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H18,0,0),TODAY(),WORKDAY(TODAY(),1)),$I18+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H18,0,0),TODAY(),WORKDAY(TODAY(),1)),$J18+1)", "=NOW()"], ["28001", "VIDRO LAMINADO HABITAT (LAPIDADO)", "5", "12", "15", "15", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H19,0,0),TODAY(),WORKDAY(TODAY(),1)),$G19+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H19,0,0),TODAY(),WORKDAY(TODAY(),1)),$I19+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H19,0,0),TODAY(),WORKDAY(TODAY(),1)),$J19+1)", "=NOW()"], ["21002", "CHAPA CORTADA 2A6 MM", "5", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H20,0,0),TODAY(),WORKDAY(TODAY(),1)),$G20+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H20,0,0),TODAY(),WORKDAY(TODAY(),1)),$I20+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H20,0,0),TODAY(),WORKDAY(TODAY(),1)),$J20+1)", "=NOW()"], ["22002", "CHAPA CORTADA 8A10 MM", "5", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H21,0,0),TODAY(),WORKDAY(TODAY(),1)),$G21+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H21,0,0),TODAY(),WORKDAY(TODAY(),1)),$I21+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H21,0,0),TODAY(),WORKDAY(TODAY(),1)),$J21+1)", "=NOW()"], ["65001", "CHAPA CORTADA LAMINADA", "2", "12", "15", "0", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H22,0,0),TODAY(),WORKDAY(TODAY(),1)),$G22+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H22,0,0),TODAY(),WORKDAY(TODAY(),1)),$I22+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H22,0,0),TODAY(),WORKDAY(TODAY(),1)),$J22+1)", "=NOW()"], ["27001", "VIDRO INSULADO (DUPLO)", "5", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H23,0,0),TODAY(),WORKDAY(TODAY(),1)),$G23+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H23,0,0),TODAY(),WORKDAY(TODAY(),1)),$I23+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H23,0,0),TODAY(),WORKDAY(TODAY(),1)),$J23+1)", "=NOW()"], ["35001", "0025 - VIDRO TEMPERADO SERIGRAFADO", "20", "12", "20", "20", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H24,0,0),TODAY(),WORKDAY(TODAY(),1)),$G24+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H24,0,0),TODAY(),WORKDAY(TODAY(),1)),$I24+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H24,0,0),TODAY(),WORKDAY(TODAY(),1)),$J24+1)", "=NOW()"], ["29001", "0027 - VIDRO TEMPERADO", "5", "12", "15", "8", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H25,0,0),TODAY(),WORKDAY(TODAY(),1)),$G25+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H25,0,0),TODAY(),WORKDAY(TODAY(),1)),$I25+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H25,0,0),TODAY(),WORKDAY(TODAY(),1)),$J25+1)", "=NOW()"], ["30001", "0027 - VIDRO TEMPERADO (BISOTADO)", "8", "12", "15", "8", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H26,0,0),TODAY(),WORKDAY(TODAY(),1)),$G26+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H26,0,0),TODAY(),WORKDAY(TODAY(),1)),$I26+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H26,0,0),TODAY(),WORKDAY(TODAY(),1)),$J26+1)", "=NOW()"], ["32001", "0027 VIDRO TEMPERADO IMPRESSO", "6", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H27,0,0),TODAY(),WORKDAY(TODAY(),1)),$G27+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H27,0,0),TODAY(),WORKDAY(TODAY(),1)),$I27+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H27,0,0),TODAY(),WORKDAY(TODAY(),1)),$J27+1)", "=NOW()"], ["31001", "2705 - VIDRO TEMPERADO HABITAT", "6", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H28,0,0),TODAY(),WORKDAY(TODAY(),1)),$G28+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H28,0,0),TODAY(),WORKDAY(TODAY(),1)),$I28+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H28,0,0),TODAY(),WORKDAY(TODAY(),1)),$J28+1)", "=NOW()"], ["34001", "2705 - VIDRO TEMPERADO REFLETIVO", "6", "12", "15", "10", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H29,0,0),TODAY(),WORKDAY(TODAY(),1)),$G29+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H29,0,0),TODAY(),WORKDAY(TODAY(),1)),$I29+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H29,0,0),TODAY(),WORKDAY(TODAY(),1)),$J29+1)", "=NOW()"], ["33001", "VIDRO TEMPERADO LAMINADO", "20", "12", "20", "20", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H30,0,0),TODAY(),WORKDAY(TODAY(),1)),$G30+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H30,0,0),TODAY(),WORKDAY(TODAY(),1)),$I30+1)", "=WORKDAY(IF(MOD(NOW(),1)<=TIME($H30,0,0),TODAY(),WORKDAY(TODAY(),1)),$J30+1)", "=NOW()"]];
+const officialHolidays2026 = [{"date": "2026-01-01", "label": "Confraternização Universal"}, {"date": "2026-02-16", "label": "Segunda-feira de Carnaval"}, {"date": "2026-02-17", "label": "Terça-feira de Carnaval"}, {"date": "2026-02-18", "label": "Quarta-feira de Cinzas"}, {"date": "2026-04-03", "label": "Paixão de Cristo (Sexta-feira Santa)"}, {"date": "2026-04-21", "label": "Tiradentes"}, {"date": "2026-05-01", "label": "Dia do Trabalho"}, {"date": "2026-06-04", "label": "Corpus Christi"}, {"date": "2026-09-07", "label": "Independência do Brasil"}, {"date": "2026-10-12", "label": "Nossa Senhora Aparecida"}, {"date": "2026-11-02", "label": "Finados"}, {"date": "2026-11-15", "label": "Proclamação da República"}, {"date": "2026-11-20", "label": "Dia da Consciência Negra"}, {"date": "2026-12-08", "label": "Imaculada Conceição"}, {"date": "2026-12-24", "label": "Véspera de Natal"}, {"date": "2026-12-25", "label": "Natal"}, {"date": "2026-12-31", "label": "Véspera de Ano Novo"}];
+const headers = ["Cód. GN3","Grupo Nível 3","Dias Úteis Entrega","Hora Máxima","Dias Úteis Entrega (Molde)","Dias Úteis Entrega (Redonda)","Data de entrega CX , Inst","Data de entrega Modelados","Data de entrega (Diametros)","Data / Hora Agora","Ações"];
+const IDX = { codgn3:0, grupogn3:1, g:2, hora:3, i:4, j:5, k:6, l:7, m:8, n:9 };
+const STORAGE_KEY = "pegasus_custom_holidays_bh";
+const DATA_STORAGE_KEY = "pegasus_delivery_table_overrides_bh";
+const ADMIN_PASS = "BH2026";
+let adminUnlocked = false;
+
+function pad(n){ return String(n).padStart(2,"0"); }
+function ymd(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function formatDateBR(d){ return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`; }
+function formatDateTimeBR(d){ return `${formatDateBR(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function parseDateBR(iso){ const [y,m,d] = iso.split("-"); return `${d}/${m}/${y}`; }
+
+function getCustomHolidays(){
+  try {
+    const localValue = localStorage.getItem(STORAGE_KEY);
+    if (localValue) return JSON.parse(localValue);
+    return Array.isArray(PUBLISHED_CUSTOM_HOLIDAYS) ? PUBLISHED_CUSTOM_HOLIDAYS : [];
+  } catch {
+    return Array.isArray(PUBLISHED_CUSTOM_HOLIDAYS) ? PUBLISHED_CUSTOM_HOLIDAYS : [];
+  }
+}
+function saveCustomHolidays(items){ localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); }
+
+function getTableOverrides(){
+  try {
+    const localValue = localStorage.getItem(DATA_STORAGE_KEY);
+    if (localValue) return JSON.parse(localValue);
+    return (PUBLISHED_TABLE_OVERRIDES && typeof PUBLISHED_TABLE_OVERRIDES === "object") ? PUBLISHED_TABLE_OVERRIDES : {};
+  } catch {
+    return (PUBLISHED_TABLE_OVERRIDES && typeof PUBLISHED_TABLE_OVERRIDES === "object") ? PUBLISHED_TABLE_OVERRIDES : {};
+  }
+}
+function saveTableOverrides(obj){ localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(obj)); }
+
+function getHolidaySet(year){
+  const official = year === 2026 ? officialHolidays2026.map(x => x.date) : [];
+  const custom = getCustomHolidays().map(x => x.date).filter(d => typeof d === "string" && d.startsWith(String(year)));
+  return new Set([...official, ...custom]);
+}
+function isBusinessDay(d){
+  const day = d.getDay();
+  if (day === 0 || day === 6) return false;
+  return !getHolidaySet(d.getFullYear()).has(ymd(d));
+}
+function nextBusinessDay(d){
+  let x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  do { x.setDate(x.getDate() + 1); } while (!isBusinessDay(x));
+  return x;
+}
+function addBusinessDaysExclusive(startDate, businessDays){
+  let d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  let added = 0;
+  while (added < businessDays){
+    d.setDate(d.getDate() + 1);
+    if (isBusinessDay(d)) added++;
+  }
+  return d;
+}
+function forecastDate(now, businessDays, cutoffHour){
+  const qty = Number(businessDays) || 0;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let base;
+  if (isBusinessDay(today) && (now.getHours() < cutoffHour || (now.getHours() === cutoffHour && now.getMinutes() === 0))){
+    base = today;
+  } else {
+    base = nextBusinessDay(today);
+  }
+  if (qty <= 0) return base;
+  return addBusinessDaysExclusive(base, qty - 1);
+}
+function clientDeliveryDate(now, businessDays, cutoffHour){
+  const forecast = forecastDate(now, businessDays, cutoffHour);
+  return nextBusinessDay(forecast);
+}
+
+function getDisplayRows(){
+  const overrides = getTableOverrides();
+  return rawData.map(row => {
+    const r = [...row];
+    const key = String(r[IDX.codgn3]);
+    if (overrides[key]){
+      if (overrides[key].g !== undefined) r[IDX.g] = String(overrides[key].g);
+      if (overrides[key].hora !== undefined) r[IDX.hora] = String(overrides[key].hora);
+      if (overrides[key].i !== undefined) r[IDX.i] = String(overrides[key].i);
+      if (overrides[key].j !== undefined) r[IDX.j] = String(overrides[key].j);
+    }
+    return r;
+  });
+}
+
+function renderHeaders(){
+  document.querySelector("#grid thead tr").innerHTML = headers.map(h => `<th>${h}</th>`).join("");
+}
+
+function renderTable(filterText = ""){
+  const tbody = document.querySelector("#grid tbody");
+  const now = new Date();
+  const term = (filterText || "").trim().toLowerCase();
+  const dataRows = getDisplayRows();
+  const filtered = dataRows.filter(row => !term || row.some(cell => String(cell ?? "").toLowerCase().includes(term)));
+
+  tbody.innerHTML = filtered.map(row => {
+    const r = [...row];
+    const cutoff = Number(r[IDX.hora]) || 12;
+    r[IDX.k] = formatDateBR(clientDeliveryDate(now, Number(r[IDX.g]) || 0, cutoff));
+    r[IDX.l] = formatDateBR(clientDeliveryDate(now, Number(r[IDX.i]) || 0, cutoff));
+    r[IDX.m] = formatDateBR(clientDeliveryDate(now, Number(r[IDX.j]) || 0, cutoff));
+    r[IDX.n] = formatDateTimeBR(now);
+    const safeCode = String(r[IDX.codgn3]).replace(/'/g, "\\'");
+    const actionBtn = adminUnlocked ? `<button class="edit-btn" onclick="editRow('${safeCode}')">Editar</button>` : "";
+    return "<tr>" + r.map((cell, i) => {
+      const cls = [
+        (i === IDX.g || i === IDX.hora || i === IDX.i || i === IDX.j) ? "num" : "",
+        (i === IDX.k || i === IDX.l || i === IDX.m || i === IDX.n) ? "current" : ""
+      ].join(" ").trim();
+      return `<td class="${cls}">${String(cell ?? "")}</td>`;
+    }).join("") + `<td>${actionBtn}</td>` + "</tr>";
+  }).join("");
+}
+
+function renderHolidayList(){
+  const container = document.getElementById("holidayList");
+  const items = getCustomHolidays().sort((a,b) => (a.date || "").localeCompare(b.date || ""));
+  if (!items.length){
+    container.innerHTML = '<span style="font-size:12px; color:#5d7893;">Nenhum feriado adicional cadastrado.</span>';
+    return;
+  }
+  container.innerHTML = items.map((item, idx) => `
+    <span class="chip off">
+      <strong>${item.date}</strong><span>${item.label || "Feriado cadastrado"}</span>
+      <button data-index="${idx}" class="removeHolidayBtn" style="border:none; background:transparent; cursor:pointer; font-weight:700; color:#8a1f1f;">×</button>
+    </span>
+  `).join("");
+  document.querySelectorAll(".removeHolidayBtn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-index"));
+      const items = getCustomHolidays();
+      items.splice(idx, 1);
+      saveCustomHolidays(items);
+      renderHolidayList();
+      renderAllHolidayList();
+      renderTable(document.getElementById("search").value);
+    });
+  });
+}
+
+function renderAllHolidayList(){
+  const container = document.getElementById("allHolidayList");
+  const official = officialHolidays2026.map(x => ({...x, type:"Oficial 2026"}));
+  const custom = getCustomHolidays().map(x => ({...x, type:"Adicional"}));
+  const items = [...official, ...custom].sort((a,b) => (a.date || "").localeCompare(b.date || ""));
+  container.innerHTML = items.map(item => `
+    <span class="chip ${item.type === "Adicional" ? "add" : "off"}">
+      <strong>${parseDateBR(item.date)}</strong><span>${item.label}</span><span style="opacity:.75;">• ${item.type}</span>
+    </span>
+  `).join("");
+}
+
+function updateSaveStatus(text){
+  const el = document.getElementById("saveStatus");
+  if (el) el.textContent = text;
+}
+
+function editRow(codgn3){
+  if (!adminUnlocked) return;
+  const row = getDisplayRows().find(r => String(r[IDX.codgn3]) === String(codgn3));
+  if (!row) return;
+  const novoG = prompt(`Dias Úteis Entrega para código ${codgn3}:`, row[IDX.g]); if (novoG === null) return;
+  const novaHora = prompt(`Hora Máxima para código ${codgn3}:`, row[IDX.hora]); if (novaHora === null) return;
+  const novoI = prompt(`Dias Úteis Entrega (Molde) para código ${codgn3}:`, row[IDX.i]); if (novoI === null) return;
+  const novoJ = prompt(`Dias Úteis Entrega (Redonda/Diâmetros) para código ${codgn3}:`, row[IDX.j]); if (novoJ === null) return;
+  const vals = [novoG, novaHora, novoI, novoJ].map(v => String(v).trim());
+  if (vals.some(v => v === "" || isNaN(Number(v)))){
+    alert("Todos os valores devem ser numéricos.");
+    return;
+  }
+  const overrides = getTableOverrides();
+  overrides[String(codgn3)] = { g:Number(vals[0]), hora:Number(vals[1]), i:Number(vals[2]), j:Number(vals[3]) };
+  saveTableOverrides(overrides);
+  updateSaveStatus("Alterações salvas neste navegador");
+  renderTable(document.getElementById("search").value);
+}
+
+function clearAllTableOverrides(){
+  if (!confirm("Deseja restaurar todos os prazos originais da tabela?")) return;
+  localStorage.removeItem(DATA_STORAGE_KEY);
+  updateSaveStatus("Prazos restaurados para o padrão");
+  renderTable(document.getElementById("search").value);
+}
+
+function exportOverrides(){
+  const overrides = getTableOverrides();
+  const rows = [["Cód. GN3","Dias Úteis Entrega","Hora Máxima","Dias Úteis Entrega (Molde)","Dias Úteis Entrega (Redonda)"]];
+  Object.keys(overrides).sort().forEach(key => {
+    const o = overrides[key];
+    rows.push([key, o.g ?? "", o.hora ?? "", o.i ?? "", o.j ?? ""]);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8;"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "alteracoes_prazos_pegasus_bh.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function normalizeHeader(s){
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+function parseCSV(text){
+  const lines = text.split(/\r?\n/).filter(x => x.trim() !== "");
+  return lines.map(line => {
+    const sep = line.includes(";") ? ";" : ",";
+    return line.split(sep).map(x => x.replace(/^"|"$/g, "").replace(/""/g, '"').trim());
+  });
+}
+function applyImportedRows(rows){
+  if (!rows || !rows.length){
+    alert("Nenhum dado válido encontrado no arquivo.");
+    return;
+  }
+  const headerRow = rows[0];
+  const dataRows = rows.slice(1);
+  const headersNorm = headerRow.map(normalizeHeader);
+  const idxCod = headersNorm.indexOf("cod. gn3") >= 0 ? headersNorm.indexOf("cod. gn3") : headersNorm.indexOf("cod gn3");
+  const idxG = headersNorm.indexOf("dias uteis entrega");
+  const idxHora = headersNorm.indexOf("hora maxima");
+  const idxI = headersNorm.indexOf("dias uteis entrega (molde)");
+  const idxJ = headersNorm.indexOf("dias uteis entrega (redonda)");
+  if ([idxCod, idxG, idxHora, idxI, idxJ].some(i => i < 0)){
+    alert("O arquivo precisa ter estas colunas: Cód. GN3, Dias Úteis Entrega, Hora Máxima, Dias Úteis Entrega (Molde), Dias Úteis Entrega (Redonda).");
+    return;
+  }
+  const baseCodes = new Set(rawData.map(r => String(r[IDX.codgn3])));
+  const overrides = getTableOverrides();
+  let count = 0;
+  dataRows.forEach(r => {
+    const cod = String(r[idxCod] ?? "").trim();
+    if (!cod || !baseCodes.has(cod)) return;
+    const g = Number(String(r[idxG] ?? "").replace(",", "."));
+    const hora = Number(String(r[idxHora] ?? "").replace(",", "."));
+    const i = Number(String(r[idxI] ?? "").replace(",", "."));
+    const j = Number(String(r[idxJ] ?? "").replace(",", "."));
+    if ([g, hora, i, j].some(v => Number.isNaN(v))) return;
+    overrides[cod] = { g, hora, i, j };
+    count++;
+  });
+  saveTableOverrides(overrides);
+  updateSaveStatus(`Importação concluída: ${count} linha(s) atualizada(s)`);
+  renderTable(document.getElementById("search").value);
+  alert(`Importação concluída: ${count} linha(s) atualizada(s).`);
+}
+function importFile(){
+  const input = document.getElementById("importFile");
+  const file = input.files && input.files[0];
+  if (!file){
+    alert("Selecione um arquivo .xlsx ou .csv.");
+    return;
+  }
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".csv")){
+    const reader = new FileReader();
+    reader.onload = e => applyImportedRows(parseCSV(String(e.target.result || "")));
+    reader.readAsText(file, "utf-8");
+    return;
+  }
+  if (name.endsWith(".xlsx")){
+    if (typeof XLSX === "undefined"){
+      alert("A leitura de Excel (.xlsx) precisa de internet ao abrir a página para carregar a biblioteca. Sem isso, use CSV.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: "array" });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      applyImportedRows(rows);
+    };
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+  alert("Formato não suportado. Use .xlsx ou .csv.");
+}
+
+function buildPublishedHtml(){
+  const customHolidays = getCustomHolidays();
+  const tableOverrides = getTableOverrides();
+  const currentSearch = document.getElementById("search").value;
+  const adminPanel = document.getElementById("adminPanel");
+  if (adminPanel) adminPanel.classList.add("admin-panel-hidden");
+  adminUnlocked = false;
+  renderTable(currentSearch);
+  let published = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  published = published.replace(/const PUBLISHED_CUSTOM_HOLIDAYS = .*?;/, 'const PUBLISHED_CUSTOM_HOLIDAYS = ' + JSON.stringify(customHolidays) + ';');
+  published = published.replace(/const PUBLISHED_TABLE_OVERRIDES = .*?;/, 'const PUBLISHED_TABLE_OVERRIDES = ' + JSON.stringify(tableOverrides) + ';');
+  return published;
+}
+function buildVersionedFileName(prefix){
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}_${String(now.getHours()).padStart(2,"0")}${String(now.getMinutes()).padStart(2,"0")}`;
+  return `${prefix}_${stamp}.html`;
+}
+function publishHtmlFile(){
+  const htmlText = buildPublishedHtml();
+  const blob = new Blob([htmlText], {type:"text/html;charset=utf-8;"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = buildVersionedFileName("tabela_data_entrega_pegasus_BH_usuario");
+  a.click();
+  URL.revokeObjectURL(a.href);
+  document.getElementById("adminPanel").classList.add("admin-panel-hidden");
+  adminUnlocked = false;
+  renderTable(document.getElementById("search").value);
+  updateSaveStatus("HTML do usuário publicado");
+}
+function saveMasterFile(){
+  const blob = new Blob(["<!DOCTYPE html>\n" + document.documentElement.outerHTML], {type:"text/html;charset=utf-8;"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = buildVersionedFileName("tabela_data_entrega_pegasus_BH_mestre");
+  a.click();
+  URL.revokeObjectURL(a.href);
+  updateSaveStatus("HTML mestre salvo");
+}
+
+function init(){
+  renderHeaders();
+  renderHolidayList();
+  renderAllHolidayList();
+  renderTable();
+
+  document.getElementById("search").addEventListener("input", e => renderTable(e.target.value));
+
+  const adminBtn = document.getElementById("adminToggleBtn");
+  const adminPanel = document.getElementById("adminPanel");
+  adminBtn.addEventListener("click", () => {
+    const pass = prompt("Informe a senha para acessar a área administrativa:");
+    if (pass === ADMIN_PASS){
+      adminUnlocked = true;
+      adminPanel.classList.toggle("admin-panel-hidden");
+      renderHolidayList();
+      renderAllHolidayList();
+      renderTable(document.getElementById("search").value);
+    } else if (pass !== null){
+      alert("Senha incorreta.");
+    }
+  });
+
+  document.getElementById("addHolidayBtn").addEventListener("click", () => {
+    if (!adminUnlocked) return;
+    const date = document.getElementById("holidayDate").value;
+    const label = document.getElementById("holidayLabel").value.trim();
+    if (!date){ alert("Escolha a data do feriado."); return; }
+    const items = getCustomHolidays();
+    if (items.some(x => x.date === date)){ alert("Esse feriado já está cadastrado."); return; }
+    items.push({ date, label: label || "Feriado cadastrado" });
+    saveCustomHolidays(items);
+    document.getElementById("holidayDate").value = "";
+    document.getElementById("holidayLabel").value = "";
+    renderHolidayList(); renderAllHolidayList(); renderTable(document.getElementById("search").value);
+  });
+
+  document.getElementById("clearHolidayBtn").addEventListener("click", () => {
+    if (!adminUnlocked) return;
+    if (!confirm("Deseja remover todos os feriados cadastrados manualmente?")) return;
+    saveCustomHolidays([]);
+    renderHolidayList(); renderAllHolidayList(); renderTable(document.getElementById("search").value);
+  });
+
+  document.getElementById("importBtn").addEventListener("click", importFile);
+  document.getElementById("exportOverridesBtn").addEventListener("click", exportOverrides);
+  document.getElementById("publishHtmlBtn").addEventListener("click", publishHtmlFile);
+  document.getElementById("saveMasterBtn").addEventListener("click", saveMasterFile);
+  document.getElementById("resetPrazosBtn").addEventListener("click", clearAllTableOverrides);
+  window.editRow = editRow;
+
+  setInterval(() => renderTable(document.getElementById("search").value), 60000);
+}
+document.addEventListener("DOMContentLoaded", init);
+</script>
+
+
+</body></html>
